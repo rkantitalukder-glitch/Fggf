@@ -1,0 +1,49 @@
+<resources>
+    <string name="app_name">Cookie Editor Pro</string>
+    <string name="header_title">COOKIE EDITOR PRO</string>
+    <string name="header_subtitle">IG Identity &amp; Avatar Studio</string>
+    <string name="status_ready">READY</string>
+    <string name="status_live">LIVE</string>
+    <string name="status_checking">SYNCING</string>
+    <string name="status_expired">EXPIRED</string>
+
+    <string name="cookie_card_title">Session Cookie</string>
+    <string name="cookie_card_hint">Paste Instagram cookie (sessionid=...)</string>
+    <string name="paste_button">Paste</string>
+    <string name="clear_button">Clear</string>
+    <string name="load_cookie_button">Load Cookie</string>
+
+    <string name="current_info_title">Account Identity</string>
+    <string name="current_info_always_visible_badge">REFERENCE</string>
+    <string name="current_first_name_label">First Name</string>
+    <string name="current_username_label">Username</string>
+    <string name="not_loaded_placeholder">Not loaded yet</string>
+    <string name="remove_photo_button">Remove Photo</string>
+    <string name="photo_removed_badge">Photo Removed</string>
+    <string name="no_photo_label">No Photo</string>
+
+    <string name="edit_card_title">Edit Profile</string>
+    <string name="edit_card_subtitle">Manual Confirm Only</string>
+    <string name="new_first_name_label">First Name</string>
+    <string name="new_first_name_hint">New first name</string>
+    <string name="new_username_label">Username</string>
+    <string name="new_username_hint">new_username</string>
+    <string name="confirm_changes_button">Confirm Changes</string>
+
+    <string name="result_card_title">Result &amp; Live Status</string>
+    <string name="result_waiting_hint">Load a cookie, enter changes, then tap Confirm Changes or Live Check.</string>
+    <string name="result_success_badge">Success</string>
+    <string name="result_first_name_label">First Name</string>
+    <string name="result_username_label">Username</string>
+    <string name="result_old_label">Old</string>
+    <string name="result_new_label">New</string>
+
+    <string name="live_check_button">Live Check</string>
+    <string name="live_check_verified">Live Verified</string>
+    <string name="live_check_last_checked">%1$s</string>
+
+    <string name="error_cookie_invalid_or_expired">Cookie Invalid or Expired</string>
+    <string name="error_empty_cookie">Please paste a cookie before loading.</string>
+    <string name="error_empty_inputs">Enter a new First Name or Username to update.</string>
+    <string name="dismiss_button">Dismiss</string>
+</resources>
