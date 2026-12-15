@@ -1,6 +1,10 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -8,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,8 +26,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -55,6 +60,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +72,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
@@ -114,11 +125,11 @@ import com.example.ui.theme.GlassInputFill
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonPurple
-import com.example.ui.theme.NeonVioletGlow
 import com.example.ui.theme.SoftWhite
 import com.example.ui.theme.SubtleSlate
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.SuccessGreenGlow
+import com.example.ui.theme.WarningAmber
 
 @Composable
 fun CookieEditorScreen(
@@ -138,12 +149,22 @@ fun CookieEditorScreen(
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
 
-    Box(modifier = modifier.fillMaxSize()) {
+    var cardsRevealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { cardsRevealed = true }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { focusManager.clearFocus() })
+            }
+    ) {
         DeepSpaceGlassBackdrop()
 
+        // Use systemBars ONLY on Scaffold so imePadding() is applied ONCE cleanly without double-shrinking
         Scaffold(
             containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets.safeDrawing
+            contentWindowInsets = WindowInsets.systemBars
         ) { innerPadding ->
             BoxWithConstraints(
                 modifier = Modifier
@@ -159,90 +180,129 @@ fun CookieEditorScreen(
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
                         .verticalScroll(scrollState)
-                        .padding(horizontal = horizontalPadding, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = horizontalPadding, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // 1. TOP HEADER
                     TopHeaderBar(status = uiState.sessionStatus)
 
-                    // 2. COOKIE INPUT CARD (Compact single-screen footprint + 3D buttons)
-                    CookieInputCard(
-                        cookieInput = uiState.cookieInput,
-                        isLoading = uiState.isLoadingCookie,
-                        isBusy = uiState.isAnyOperationRunning,
-                        onCookieChanged = onCookieChanged,
-                        onPasteClick = {
-                            val pasted = clipboardManager.getText()?.text
-                            if (!pasted.isNullOrBlank()) {
-                                onCookieChanged(pasted)
+                    // 2. SESSION COOKIE CARD
+                    StaggeredCardReveal(visible = cardsRevealed, delayMillis = 0) {
+                        CookieInputCard(
+                            cookieInput = uiState.cookieInput,
+                            isLoading = uiState.isLoadingCookie,
+                            isCookieLoaded = uiState.isCookieLoaded,
+                            isBusy = uiState.isAnyOperationRunning,
+                            onCookieChanged = onCookieChanged,
+                            onPasteClick = {
+                                focusManager.clearFocus()
+                                val pasted = clipboardManager.getText()?.text
+                                if (!pasted.isNullOrBlank()) {
+                                    onCookieChanged(pasted)
+                                }
+                            },
+                            onClearClick = {
+                                focusManager.clearFocus()
+                                onClearCookieClick()
+                            },
+                            onLoadCookieClick = {
+                                focusManager.clearFocus()
+                                onLoadCookieClick()
                             }
-                        },
-                        onClearClick = onClearCookieClick,
-                        onLoadCookieClick = {
-                            focusManager.clearFocus()
-                            onLoadCookieClick()
-                        }
-                    )
+                        )
+                    }
 
-                    // 3. CURRENT ACCOUNT INFO + PROFILE PHOTO CARD (ALWAYS VISIBLE)
-                    CurrentInfoCard(
-                        isLoading = uiState.isLoadingCookie || uiState.isLiveChecking,
-                        isCookieLoaded = uiState.isCookieLoaded,
-                        currentFirstName = uiState.currentFirstName,
-                        currentUsername = uiState.currentUsername,
-                        profilePicUrl = uiState.profilePicUrl,
-                        hasProfilePhoto = uiState.hasProfilePhoto,
-                        isRemovingPhoto = uiState.isRemovingPhoto,
-                        photoRemovedBadge = uiState.photoRemovedBadge,
-                        isBusy = uiState.isAnyOperationRunning,
-                        onRemovePhotoClick = onRemovePhotoClick
-                    )
+                    // 3. ACCOUNT IDENTITY CARD (ALWAYS VISIBLE)
+                    StaggeredCardReveal(visible = cardsRevealed, delayMillis = 45) {
+                        CurrentInfoCard(
+                            isLoading = uiState.isLoadingCookie || uiState.isLiveChecking,
+                            isCookieLoaded = uiState.isCookieLoaded,
+                            currentFirstName = uiState.currentFirstName,
+                            currentUsername = uiState.currentUsername,
+                            profilePicUrl = uiState.profilePicUrl,
+                            hasProfilePhoto = uiState.hasProfilePhoto,
+                            isRemovingPhoto = uiState.isRemovingPhoto,
+                            photoRemovedBadge = uiState.photoRemovedBadge,
+                            isBusy = uiState.isAnyOperationRunning,
+                            onRemovePhotoClick = {
+                                focusManager.clearFocus()
+                                onRemovePhotoClick()
+                            }
+                        )
+                    }
 
-                    // 4. EDIT PROFILE CARD (2-Column inputs + 3D Confirm & Live Check buttons)
-                    NameChangeCard(
-                        firstNameInput = uiState.newFirstNameInput,
-                        usernameInput = uiState.newUsernameInput,
-                        isConfirming = uiState.isConfirmingChanges,
-                        isLiveChecking = uiState.isLiveChecking,
-                        isBusy = uiState.isAnyOperationRunning,
-                        onFirstNameChanged = onFirstNameChanged,
-                        onUsernameChanged = onUsernameChanged,
-                        onConfirmClick = {
-                            focusManager.clearFocus()
-                            onConfirmChangesClick()
-                        },
-                        onLiveCheckClick = {
-                            focusManager.clearFocus()
-                            onLiveCheckClick()
-                        }
-                    )
+                    // 4. EDIT PROFILE SECTION
+                    StaggeredCardReveal(visible = cardsRevealed, delayMillis = 90) {
+                        NameChangeCard(
+                            firstNameInput = uiState.newFirstNameInput,
+                            usernameInput = uiState.newUsernameInput,
+                            isConfirming = uiState.isConfirmingChanges,
+                            isLiveChecking = uiState.isLiveChecking,
+                            isBusy = uiState.isAnyOperationRunning,
+                            onFirstNameChanged = onFirstNameChanged,
+                            onUsernameChanged = onUsernameChanged,
+                            onConfirmClick = {
+                                focusManager.clearFocus()
+                                onConfirmChangesClick()
+                            },
+                            onLiveCheckClick = {
+                                focusManager.clearFocus()
+                                onLiveCheckClick()
+                            }
+                        )
+                    }
 
-                    // 5. RESULT COMPARISON & LIVE STATUS DOCK (Compact, always visible so zero jump/scroll)
-                    ResultAndLiveStatusCard(
-                        changeResult = uiState.changeResult,
-                        liveCheckSnapshot = uiState.liveCheckSnapshot,
-                        isLiveChecking = uiState.isLiveChecking
-                    )
+                    // 5. RESULT & LIVE STATUS CARD
+                    StaggeredCardReveal(visible = cardsRevealed, delayMillis = 135) {
+                        ResultAndLiveStatusCard(
+                            changeResult = uiState.changeResult,
+                            liveCheckSnapshot = uiState.liveCheckSnapshot,
+                            isLiveChecking = uiState.isLiveChecking,
+                            isConfirming = uiState.isConfirmingChanges,
+                            errorMessage = uiState.errorMessage
+                        )
+                    }
                 }
             }
         }
 
-        // Floating glass error toast so layout never shifts or overflows vertically
+        // Floating glass error toast (never shrinks or hides main cards)
         AnimatedVisibility(
             visible = uiState.errorMessage != null,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            enter = fadeIn(tween(200)) + slideInVertically { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically { -it },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .zIndex(10f)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             ErrorGlassBanner(
                 message = uiState.errorMessage.orEmpty(),
                 onDismiss = onDismissError
             )
         }
+    }
+}
+
+@Composable
+private fun StaggeredCardReveal(
+    visible: Boolean,
+    delayMillis: Int,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(animationSpec = tween(durationMillis = 240, delayMillis = delayMillis)) +
+            slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                initialOffsetY = { it / 10 }
+            )
+    ) {
+        content()
     }
 }
 
@@ -263,11 +323,11 @@ private fun TopHeaderBar(
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.8.sp
+                    letterSpacing = 1.0.sp
                 ).merge(
                     TextStyle(
                         brush = Brush.linearGradient(
-                            colors = listOf(NeonCyan, SoftWhite, NeonPurple)
+                            colors = listOf(SoftWhite, NeonCyan, NeonPurple)
                         )
                     )
                 ),
@@ -276,7 +336,10 @@ private fun TopHeaderBar(
             )
             Text(
                 text = stringResource(R.string.header_subtitle),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    letterSpacing = 0.4.sp
+                ),
                 color = MutedSlate,
                 maxLines = 1
             )
@@ -303,12 +366,12 @@ private fun ErrorGlassBanner(
             .fillMaxWidth()
             .testTag("error_banner")
             .semantics(mergeDescendants = true) {}
-            .shadow(18.dp, shape, ambientColor = ErrorCoral, spotColor = ErrorCoral)
+            .shadow(16.dp, shape, ambientColor = ErrorCoral, spotColor = ErrorCoral)
             .clip(shape)
-            .background(DeepSpaceDark.copy(alpha = 0.94f))
+            .background(DeepSpaceDark.copy(alpha = 0.95f))
             .background(ErrorCoralGlow)
-            .border(1.dp, ErrorCoral.copy(alpha = 0.8f), shape)
-            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            .border(0.9.dp, ErrorCoral.copy(alpha = 0.75f), shape)
+            .padding(start = 14.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
@@ -359,8 +422,8 @@ private fun CardSectionHeader(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(accentColor.copy(alpha = 0.16f))
-                    .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(9.dp)),
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .border(0.8.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -373,7 +436,10 @@ private fun CardSectionHeader(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp
+                ),
                 color = SoftWhite,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -390,14 +456,18 @@ private fun CardSectionHeader(
 private fun CookieInputCard(
     cookieInput: String,
     isLoading: Boolean,
+    isCookieLoaded: Boolean,
     isBusy: Boolean,
     onCookieChanged: (String) -> Unit,
     onPasteClick: () -> Unit,
     onClearClick: () -> Unit,
     onLoadCookieClick: () -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+
     GlassCard(
-        accentGlowColor = GlassBorderCyan,
+        accentGlowColor = if (isCookieLoaded) SuccessGreen.copy(alpha = 0.45f) else GlassBorderCyan,
+        cornerRadius = 26.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         CardSectionHeader(
@@ -446,6 +516,8 @@ private fun CookieInputCard(
                 onValueChange = onCookieChanged,
                 label = stringResource(R.string.cookie_card_title),
                 placeholder = stringResource(R.string.cookie_card_hint),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .weight(1.35f)
                     .testTag("cookie_input")
@@ -462,7 +534,7 @@ private fun CookieInputCard(
                 depthColor = BtnIndigoDepth,
                 contentColor = SoftWhite,
                 faceHeight = 46.dp,
-                depthHeight = 5.dp,
+                depthHeight = 4.dp,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("load_cookie_button")
@@ -485,14 +557,17 @@ private fun CurrentInfoCard(
     onRemovePhotoClick: () -> Unit
 ) {
     GlassCard(
-        modifier = Modifier.testTag("current_info_card"),
-        accentGlowColor = if (isCookieLoaded) SuccessGreen.copy(alpha = 0.45f) else GlassBorderPurple,
+        modifier = Modifier
+            .testTag("current_info_card")
+            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+        accentGlowColor = if (isCookieLoaded) SuccessGreen.copy(alpha = 0.4f) else GlassBorderPurple,
+        cornerRadius = 26.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         CardSectionHeader(
             icon = Icons.Rounded.Badge,
             title = stringResource(R.string.current_info_title),
-            accentColor = NeonVioletGlow,
+            accentColor = NeonPurple,
             trailingBadge = {
                 val badgeShape = RoundedCornerShape(50)
                 val badgeColor = when {
@@ -508,8 +583,8 @@ private fun CurrentInfoCard(
                 Box(
                     modifier = Modifier
                         .clip(badgeShape)
-                        .background(badgeColor.copy(alpha = 0.15f))
-                        .border(1.dp, badgeColor.copy(alpha = 0.4f), badgeShape)
+                        .background(badgeColor.copy(alpha = 0.14f))
+                        .border(0.8.dp, badgeColor.copy(alpha = 0.36f), badgeShape)
                         .padding(horizontal = 9.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -542,14 +617,12 @@ private fun CurrentInfoCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Profile Photo Avatar with Neon Ring
                 ProfileAvatarRing(
                     isCookieLoaded = isCookieLoaded,
                     hasProfilePhoto = hasProfilePhoto,
                     profilePicUrl = profilePicUrl
                 )
 
-                // Current Name + Username Column
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -599,7 +672,6 @@ private fun CurrentInfoCard(
                     }
                 }
 
-                // Remove Photo 3D Button (shown when account has a profile photo)
                 if (isCookieLoaded && hasProfilePhoto) {
                     Raised3DMiniChip(
                         text = stringResource(R.string.remove_photo_button),
@@ -627,20 +699,20 @@ private fun ProfileAvatarRing(
 ) {
     Box(
         modifier = Modifier
-            .size(56.dp)
+            .size(54.dp)
             .shadow(
                 elevation = if (hasProfilePhoto) 10.dp else 0.dp,
                 shape = CircleShape,
-                ambientColor = NeonCyan,
-                spotColor = NeonPurple
+                ambientColor = NeonCyan.copy(alpha = 0.5f),
+                spotColor = NeonPurple.copy(alpha = 0.5f)
             )
             .clip(CircleShape)
             .background(
                 brush = Brush.linearGradient(
                     colors = if (isCookieLoaded && hasProfilePhoto) {
-                        listOf(NeonCyan, NeonPurple, BtnIndigoEnd)
+                        listOf(NeonCyan, NeonPurple)
                     } else {
-                        listOf(GlassBorderHighlight.copy(alpha = 0.4f), GlassBorderPurple)
+                        listOf(GlassBorderHighlight, GlassBorderPurple)
                     }
                 )
             )
@@ -669,7 +741,7 @@ private fun ProfileAvatarRing(
                 contentDescription = stringResource(R.string.no_photo_label),
                 tint = if (isCookieLoaded) MutedSlate else SubtleSlate,
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(22.dp)
                     .testTag("profile_photo_placeholder")
             )
         }
@@ -690,6 +762,7 @@ private fun NameChangeCard(
 ) {
     GlassCard(
         accentGlowColor = GlassBorderCyan,
+        cornerRadius = 26.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         CardSectionHeader(
@@ -707,7 +780,6 @@ private fun NameChangeCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 2-Column Compact Input Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -741,7 +813,6 @@ private fun NameChangeCard(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Distinct Multi-Color Raised 3D Action Buttons Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -757,7 +828,7 @@ private fun NameChangeCard(
                 depthColor = BtnEmeraldDepth,
                 contentColor = DeepSpaceDark,
                 faceHeight = 46.dp,
-                depthHeight = 5.dp,
+                depthHeight = 4.dp,
                 modifier = Modifier
                     .weight(1.3f)
                     .testTag("confirm_changes_button")
@@ -774,7 +845,7 @@ private fun NameChangeCard(
                 depthColor = BtnAmberDepth,
                 contentColor = DeepSpaceDark,
                 faceHeight = 46.dp,
-                depthHeight = 5.dp,
+                depthHeight = 4.dp,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("live_check_button")
@@ -787,18 +858,31 @@ private fun NameChangeCard(
 private fun ResultAndLiveStatusCard(
     changeResult: ProfileChangeResult?,
     liveCheckSnapshot: LiveCheckSnapshot?,
-    isLiveChecking: Boolean
+    isLiveChecking: Boolean,
+    isConfirming: Boolean,
+    errorMessage: String?
 ) {
     val hasSuccess = changeResult != null
     GlassCard(
-        modifier = Modifier.testTag("result_card"),
-        accentGlowColor = if (hasSuccess) SuccessGreen.copy(alpha = 0.5f) else GlassBorderPurple,
+        modifier = Modifier
+            .testTag("result_card")
+            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+        accentGlowColor = when {
+            errorMessage != null -> ErrorCoral.copy(alpha = 0.45f)
+            hasSuccess -> SuccessGreen.copy(alpha = 0.45f)
+            else -> GlassBorderPurple
+        },
+        cornerRadius = 26.dp,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
     ) {
         CardSectionHeader(
             icon = Icons.Rounded.Verified,
             title = stringResource(R.string.result_card_title),
-            accentColor = if (hasSuccess) SuccessGreen else NeonPurple,
+            accentColor = when {
+                errorMessage != null -> ErrorCoral
+                hasSuccess -> SuccessGreen
+                else -> NeonPurple
+            },
             trailingBadge = {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -811,8 +895,8 @@ private fun ResultAndLiveStatusCard(
                                 .testTag("live_check_result")
                                 .semantics(mergeDescendants = true) {}
                                 .clip(liveShape)
-                                .background(BtnAmberTop.copy(alpha = 0.16f))
-                                .border(1.dp, BtnAmberTop.copy(alpha = 0.55f), liveShape)
+                                .background(WarningAmber.copy(alpha = 0.14f))
+                                .border(0.8.dp, WarningAmber.copy(alpha = 0.45f), liveShape)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -820,7 +904,7 @@ private fun ResultAndLiveStatusCard(
                             Text(
                                 text = "${stringResource(R.string.live_check_verified)} • ${liveCheckSnapshot.checkedAt}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = BtnAmberTop
+                                color = WarningAmber
                             )
                         }
                     }
@@ -831,10 +915,9 @@ private fun ResultAndLiveStatusCard(
                             modifier = Modifier
                                 .testTag("success_badge")
                                 .semantics(mergeDescendants = true) {}
-                                .shadow(10.dp, shape, ambientColor = SuccessGreen, spotColor = SuccessGreen)
                                 .clip(shape)
                                 .background(SuccessGreenGlow)
-                                .border(1.dp, SuccessGreen.copy(alpha = 0.75f), shape)
+                                .border(0.8.dp, SuccessGreen.copy(alpha = 0.65f), shape)
                                 .padding(horizontal = 9.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -859,7 +942,7 @@ private fun ResultAndLiveStatusCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (isLiveChecking) {
+        if (isLiveChecking || isConfirming) {
             SkeletonIdentityLoader(modifier = Modifier.testTag("live_check_skeleton"))
         } else if (changeResult != null || liveCheckSnapshot != null) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -882,7 +965,7 @@ private fun ResultAndLiveStatusCard(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
                         color = GlassInputFill,
-                        border = BorderStroke(1.dp, BtnAmberTop.copy(alpha = 0.32f))
+                        border = BorderStroke(0.8.dp, WarningAmber.copy(alpha = 0.30f))
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -936,7 +1019,7 @@ private fun CompactDiffRow(
             .semantics(mergeDescendants = true) {},
         shape = RoundedCornerShape(12.dp),
         color = GlassInputFill,
-        border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.25f))
+        border = BorderStroke(0.8.dp, SuccessGreen.copy(alpha = 0.25f))
     ) {
         Row(
             modifier = Modifier

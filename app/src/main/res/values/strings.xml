@@ -4,8 +4,8 @@
     <string name="header_subtitle">IG Identity &amp; Avatar Studio</string>
     <string name="status_ready">READY</string>
     <string name="status_live">LIVE</string>
-    <string name="status_checking">SYNCING</string>
-    <string name="status_expired">EXPIRED</string>
+    <string name="status_checking">LOADING</string>
+    <string name="status_expired">ERROR</string>
 
     <string name="cookie_card_title">Session Cookie</string>
     <string name="cookie_card_hint">Paste Instagram cookie (sessionid=...)</string>

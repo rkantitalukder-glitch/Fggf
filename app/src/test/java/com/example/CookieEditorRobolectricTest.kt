@@ -268,6 +268,6 @@ class CookieEditorRobolectricTest {
 
         composeTestRule.onNodeWithTag("error_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("error_banner").assertTextContains("Cookie Invalid or Expired")
-        composeTestRule.onNodeWithTag("header_status_pill").assertTextContains("EXPIRED")
+        composeTestRule.onNodeWithTag("header_status_pill").assertTextContains("ERROR")
     }
 }

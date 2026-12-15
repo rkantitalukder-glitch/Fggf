@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -46,11 +47,15 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -71,13 +76,14 @@ import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.GlassBorderCyan
 import com.example.ui.theme.GlassBorderHighlight
 import com.example.ui.theme.GlassBorderPurple
+import com.example.ui.theme.GlassBorderSubtle
 import com.example.ui.theme.GlassFillBottom
 import com.example.ui.theme.GlassFillTop
 import com.example.ui.theme.GlassInputFill
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonPurple
-import com.example.ui.theme.NeonVioletGlow
+import com.example.ui.theme.SecondarySpaceDark
 import com.example.ui.theme.SoftWhite
 import com.example.ui.theme.SubtleSlate
 import com.example.ui.theme.SuccessGreen
@@ -86,55 +92,74 @@ import com.example.ui.theme.SuccessGreen
 fun DeepSpaceGlassBackdrop(
     modifier: Modifier = Modifier
 ) {
-    Canvas(
+    val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(48.dp)
+    } else {
+        Modifier
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DeepSpaceDark)
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(DeepSpaceDark, SecondarySpaceDark, DeepSpaceDark)
+                )
+            )
     ) {
-        val w = size.width
-        val h = size.height
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(blurModifier)
+        ) {
+            val w = size.width
+            val h = size.height
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    NeonCyan.copy(alpha = 0.24f),
-                    NeonCyan.copy(alpha = 0.06f),
-                    Color.Transparent
+            // Restrained Electric Cyan top-left atmosphere
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        NeonCyan.copy(alpha = 0.12f),
+                        NeonCyan.copy(alpha = 0.03f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.14f, h * 0.12f),
+                    radius = w * 0.58f
                 ),
-                center = Offset(w * 0.14f, h * 0.10f),
-                radius = w * 0.65f
-            ),
-            radius = w * 0.65f,
-            center = Offset(w * 0.14f, h * 0.10f)
-        )
+                radius = w * 0.58f,
+                center = Offset(w * 0.14f, h * 0.12f)
+            )
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    NeonPurple.copy(alpha = 0.30f),
-                    NeonVioletGlow.copy(alpha = 0.08f),
-                    Color.Transparent
+            // Restrained Premium Purple mid-right atmosphere
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        NeonPurple.copy(alpha = 0.16f),
+                        NeonPurple.copy(alpha = 0.04f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.88f, h * 0.44f),
+                    radius = w * 0.65f
                 ),
-                center = Offset(w * 0.88f, h * 0.38f),
-                radius = w * 0.72f
-            ),
-            radius = w * 0.72f,
-            center = Offset(w * 0.88f, h * 0.38f)
-        )
+                radius = w * 0.65f,
+                center = Offset(w * 0.88f, h * 0.44f)
+            )
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    BtnIndigoEnd.copy(alpha = 0.14f),
-                    NeonCyan.copy(alpha = 0.12f),
-                    Color.Transparent
+            // Subtle deep lower cyan-purple anchor
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        NeonCyan.copy(alpha = 0.07f),
+                        NeonPurple.copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.25f, h * 0.88f),
+                    radius = w * 0.6f
                 ),
-                center = Offset(w * 0.24f, h * 0.86f),
-                radius = w * 0.68f
-            ),
-            radius = w * 0.68f,
-            center = Offset(w * 0.24f, h * 0.86f)
-        )
+                radius = w * 0.6f,
+                center = Offset(w * 0.25f, h * 0.88f)
+            )
+        }
     }
 }
 
@@ -142,17 +167,18 @@ fun DeepSpaceGlassBackdrop(
 fun GlassCard(
     modifier: Modifier = Modifier,
     accentGlowColor: Color = GlassBorderCyan,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    cornerRadius: Dp = 26.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 15.dp, vertical = 12.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = 18.dp,
+                elevation = 16.dp,
                 shape = shape,
-                ambientColor = accentGlowColor.copy(alpha = 0.28f),
+                ambientColor = Color.Black.copy(alpha = 0.65f),
                 spotColor = accentGlowColor.copy(alpha = 0.22f)
             )
             .clip(shape)
@@ -165,18 +191,18 @@ fun GlassCard(
                 )
             )
             .border(
-                width = 1.dp,
+                width = 0.9.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
                         GlassBorderHighlight,
-                        accentGlowColor,
-                        GlassBorderPurple
+                        GlassBorderSubtle,
+                        accentGlowColor.copy(alpha = 0.35f)
                     )
                 ),
                 shape = shape
             )
     ) {
-        // Subtle specular top glass reflection line
+        // Liquid Glass top-edge specular catch-light
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -185,7 +211,7 @@ fun GlassCard(
                     brush = Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = 0.34f),
                             Color.Transparent
                         )
                     )
@@ -201,8 +227,8 @@ fun GlassCard(
 }
 
 /**
- * Tactile raised 3D pill button with extruded bottom bevel, glossy top rim,
- * colored ambient glow, and physical press-down depth animation.
+ * Tactile raised 3D pill button with extruded bottom lip, glossy top rim,
+ * soft ambient shadow, and physical press-down spring animation.
  */
 @Composable
 fun Raised3DButton(
@@ -217,13 +243,13 @@ fun Raised3DButton(
     depthColor: Color = BtnIndigoDepth,
     contentColor: Color = SoftWhite,
     faceHeight: Dp = 46.dp,
-    depthHeight: Dp = 5.dp
+    depthHeight: Dp = 4.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val pressOffset by animateDpAsState(
-        targetValue = if (isPressed && enabled && !isLoading) depthHeight - 1.dp else 0.dp,
+        targetValue = if (isPressed && enabled && !isLoading) depthHeight - 0.5.dp else 0.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessHigh
@@ -240,7 +266,7 @@ fun Raised3DButton(
     )
 
     val shape = RoundedCornerShape(16.dp)
-    val effectiveAlpha = if (enabled) 1f else 0.50f
+    val effectiveAlpha = if (enabled) 1f else 0.48f
 
     Box(
         modifier = modifier
@@ -251,13 +277,13 @@ fun Raised3DButton(
                 alpha = effectiveAlpha
             }
             .shadow(
-                elevation = if (enabled) 14.dp else 2.dp,
+                elevation = if (enabled) 12.dp else 2.dp,
                 shape = shape,
-                ambientColor = topColor.copy(alpha = 0.55f),
-                spotColor = endColor.copy(alpha = 0.55f)
+                ambientColor = topColor.copy(alpha = 0.4f),
+                spotColor = endColor.copy(alpha = 0.35f)
             )
     ) {
-        // 3D Extruded Bottom Lip / Base
+        // 3D Extruded Bottom Lip
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -265,10 +291,10 @@ fun Raised3DButton(
                 .align(Alignment.BottomCenter)
                 .clip(shape)
                 .background(depthColor)
-                .border(1.dp, Color.Black.copy(alpha = 0.35f), shape)
+                .border(0.8.dp, Color.Black.copy(alpha = 0.35f), shape)
         )
 
-        // Raised Top Interactive Face
+        // Raised Interactive Face
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -281,33 +307,32 @@ fun Raised3DButton(
                     )
                 )
                 .border(
-                    width = 1.dp,
+                    width = 0.9.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.65f),
-                            Color.White.copy(alpha = 0.14f)
+                            Color.White.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.10f)
                         )
                     ),
                     shape = shape
                 )
                 .clickable(
                     interactionSource = interactionSource,
-                    indication = ripple(color = Color.White.copy(alpha = 0.35f)),
+                    indication = ripple(color = Color.White.copy(alpha = 0.32f)),
                     enabled = enabled && !isLoading,
                     onClick = onClick
                 ),
             contentAlignment = Alignment.Center
         ) {
-            // Glossy upper specular highlight for 3D glass look
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(faceHeight * 0.48f)
+                    .height(faceHeight * 0.46f)
                     .align(Alignment.TopCenter)
                     .background(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.24f),
                                 Color.Transparent
                             )
                         )
@@ -323,7 +348,7 @@ fun Raised3DButton(
                     CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         color = contentColor,
-                        strokeWidth = 2.2.dp
+                        strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 } else if (icon != null) {
@@ -331,7 +356,7 @@ fun Raised3DButton(
                         imageVector = icon,
                         contentDescription = null,
                         tint = contentColor,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
@@ -378,7 +403,7 @@ fun Raised3DMiniChip(
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .height(36.dp + depthHeight)
+            .height(34.dp + depthHeight)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
     ) {
         Box(
@@ -390,18 +415,18 @@ fun Raised3DMiniChip(
         )
         Box(
             modifier = Modifier
-                .height(36.dp)
+                .height(34.dp)
                 .offset(y = pressOffset)
                 .clip(shape)
                 .background(Brush.horizontalGradient(listOf(topColor, endColor)))
-                .border(1.dp, Color.White.copy(alpha = 0.45f), shape)
+                .border(0.8.dp, Color.White.copy(alpha = 0.40f), shape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = ripple(color = Color.White.copy(alpha = 0.35f)),
                     enabled = enabled && !isLoading,
                     onClick = onClick
                 )
-                .padding(horizontal = 11.dp),
+                .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(
@@ -448,17 +473,37 @@ fun GlassCompactInput(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
+    var isFocused by remember { mutableStateOf(false) }
+    val glowBorderColor by animateColorAsState(
+        targetValue = if (isFocused) NeonCyan else GlassBorderHighlight,
+        animationSpec = tween(durationMillis = 220),
+        label = "input_focus_border"
+    )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (isFocused) 0.35f else 0.14f,
+        animationSpec = tween(durationMillis = 220),
+        label = "input_focus_glow"
+    )
+    val shape = RoundedCornerShape(16.dp)
+
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp),
+            .heightIn(min = 52.dp)
+            .shadow(
+                elevation = if (isFocused) 10.dp else 0.dp,
+                shape = shape,
+                ambientColor = NeonCyan.copy(alpha = glowAlpha),
+                spotColor = NeonCyan.copy(alpha = glowAlpha)
+            )
+            .onFocusChanged { isFocused = it.isFocused },
         label = {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedSlate,
+                color = if (isFocused) NeonCyan else MutedSlate,
                 maxLines = 1
             )
         },
@@ -476,7 +521,7 @@ fun GlassCompactInput(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = NeonCyan.copy(alpha = 0.85f),
+                    tint = if (isFocused) NeonCyan else MutedSlate,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -498,14 +543,14 @@ fun GlassCompactInput(
             color = SoftWhite,
             fontSize = 13.5.sp
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = shape,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = SoftWhite,
             unfocusedTextColor = SoftWhite,
             focusedContainerColor = GlassInputFill,
             unfocusedContainerColor = GlassInputFill,
-            focusedBorderColor = NeonCyan,
-            unfocusedBorderColor = GlassBorderHighlight.copy(alpha = 0.35f),
+            focusedBorderColor = glowBorderColor,
+            unfocusedBorderColor = GlassBorderSubtle,
             cursorColor = NeonCyan,
             focusedLabelColor = NeonCyan,
             unfocusedLabelColor = MutedSlate
@@ -531,10 +576,10 @@ fun SkeletonShimmerBlock(
     )
     val shimmerBrush = Brush.linearGradient(
         colors = listOf(
-            Color(0x18FFFFFF),
-            Color(0x4200E5FF),
-            Color(0x3D8A2BE2),
-            Color(0x18FFFFFF)
+            Color(0x14FFFFFF),
+            Color(0x3600E5FF),
+            Color(0x339B5CFF),
+            Color(0x14FFFFFF)
         ),
         start = Offset(shimmerOffset, 0f),
         end = Offset(shimmerOffset + 320f, 120f)
@@ -557,16 +602,16 @@ fun SkeletonIdentityLoader(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SkeletonShimmerBlock(
-            modifier = Modifier.size(56.dp),
-            height = 56.dp,
-            cornerRadius = 28.dp
+            modifier = Modifier.size(54.dp),
+            height = 54.dp,
+            cornerRadius = 27.dp
         )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SkeletonShimmerBlock(modifier = Modifier.width(120.dp), height = 16.dp)
-            SkeletonShimmerBlock(modifier = Modifier.width(150.dp), height = 14.dp)
+            SkeletonShimmerBlock(modifier = Modifier.width(120.dp), height = 15.dp)
+            SkeletonShimmerBlock(modifier = Modifier.width(155.dp), height = 13.dp)
         }
     }
 }
@@ -588,8 +633,8 @@ fun PulsingStatusPill(
     val labelText = when (status) {
         SessionStatus.READY -> "READY"
         SessionStatus.LIVE -> "LIVE"
-        SessionStatus.SYNCING -> "SYNCING"
-        SessionStatus.EXPIRED -> "EXPIRED"
+        SessionStatus.SYNCING -> "LOADING"
+        SessionStatus.EXPIRED -> "ERROR"
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "status_pulse")
@@ -608,8 +653,8 @@ fun PulsingStatusPill(
         modifier = modifier
             .semantics(mergeDescendants = true) {}
             .clip(shape)
-            .background(targetColor.copy(alpha = 0.14f))
-            .border(1.dp, targetColor.copy(alpha = 0.5f), shape)
+            .background(targetColor.copy(alpha = 0.13f))
+            .border(0.8.dp, targetColor.copy(alpha = 0.48f), shape)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
