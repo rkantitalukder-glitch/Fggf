@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -86,7 +88,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.ProfileChangeResult
 import com.example.ui.components.DeepSpaceGlassBackdrop
@@ -722,10 +725,37 @@ private fun ProfileAvatarRing(
         contentAlignment = Alignment.Center
     ) {
         if (isCookieLoaded && hasProfilePhoto && profilePicUrl.isNotBlank()) {
-            AsyncImage(
-                model = profilePicUrl,
+            val context = LocalContext.current
+            val imageRequest = remember(profilePicUrl) {
+                ImageRequest.Builder(context)
+                    .data(profilePicUrl)
+                    .addHeader(
+                        "User-Agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                    )
+                    .addHeader("Referer", "https://www.instagram.com/")
+                    .crossfade(true)
+                    .build()
+            }
+            SubcomposeAsyncImage(
+                model = imageRequest,
                 contentDescription = "Instagram profile photo",
                 contentScale = ContentScale.Crop,
+                loading = {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = NeonCyan,
+                        strokeWidth = 2.dp
+                    )
+                },
+                error = {
+                    Icon(
+                        imageVector = Icons.Rounded.Person,
+                        contentDescription = "Instagram profile photo",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(24.dp)
+                    )
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)

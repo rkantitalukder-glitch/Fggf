@@ -2,7 +2,7 @@
 """
 Instagram Cookie Profile Editor (Chaquopy Module)
 Supports explicit user-triggered Cookie validation, fetching profile info & avatar,
-removing profile picture, updating First Name & Username, and Live Check.
+removing/deleting profile picture, updating First Name & Username, and Live Check.
 No auto-push or background posting logic.
 """
 
@@ -11,17 +11,26 @@ import json
 import re
 import requests
 
+WEB_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+)
+IG_ANDROID_UA = (
+    "Instagram 269.0.0.18.75 Android (33/13; 480dpi; 1080x2400; "
+    "samsung; SM-S918B; kalama; en_US; 452938880)"
+)
+
 
 class IG:
     @staticmethod
     def clean_cookie(raw: str) -> str:
-        raw = (raw or "").strip()
+        raw = (raw or "").strip().strip('"').strip("'")
         if not raw:
             return ""
-        if "datr=" in raw:
-            return raw[raw.find("datr="):]
-        if "sessionid=" in raw:
-            return raw[raw.find("sessionid="):]
+        # Preserve all key=value pairs; only trim non-cookie prefix before the first key=value pair
+        m = re.search(r"[A-Za-z0-9_.-]+=[^;\s]+", raw)
+        if m:
+            return raw[m.start():].strip()
         return raw
 
     @staticmethod
@@ -30,8 +39,17 @@ class IG:
         return m.group(1).strip() if m else (raw or "").strip()
 
     @staticmethod
+    def extract_csrf(raw: str) -> str:
+        m = re.search(r"csrftoken=([^;\s]+)", (raw or "").strip())
+        return m.group(1).strip() if m else "missing"
+
+    @staticmethod
+    def extract_uid(sessionid: str) -> str:
+        return sessionid.replace("%3A", ":").split(":")[0]
+
+    @staticmethod
     def to_bearer(sessionid: str) -> str:
-        uid = sessionid.replace("%3A", ":").split(":")[0]
+        uid = IG.extract_uid(sessionid)
         payload = json.dumps({"ds_user_id": uid, "sessionid": sessionid})
         return "Bearer IGT:2:" + base64.b64encode(payload.encode()).decode()
 
@@ -45,51 +63,148 @@ class IG:
         if not url:
             return True
         lower = url.lower()
-        # Instagram's default anonymous silhouette avatar URLs typically contain these markers
         return "44884218_345707102882519" in lower or "default_profile" in lower
 
     @staticmethod
-    def _fetch_profile_photo(sessionid: str, full_cookie: str) -> tuple:
-        """Fetch profile_pic_url and has_profile_photo from current_user endpoint."""
-        bearer = IG.to_bearer(sessionid)
-        headers = {
-            "User-Agent": "Mozilla/5.0",
+    def _web_headers(sessionid: str, full_cookie: str) -> dict:
+        csrf_token = IG.extract_csrf(full_cookie)
+        return {
+            "User-Agent": WEB_UA,
             "Accept": "*/*",
-            "authorization": bearer,
-            "x-ig-app-id": "936619743392459",
+            "Accept-Language": "en-US,en;q=0.9",
+            "authorization": IG.to_bearer(sessionid),
+            "X-CSRFToken": csrf_token,
+            "X-IG-App-ID": "936619743392459",
+            "X-Requested-With": "XMLHttpRequest",
             "Origin": "https://www.instagram.com",
+            "Referer": "https://www.instagram.com/accounts/edit/",
             "Cookie": full_cookie,
         }
-        try:
-            r = requests.get(
-                "https://www.instagram.com/api/v1/accounts/current_user/?edit=true",
-                headers=headers,
-                timeout=12,
-            )
-            if r.status_code == 200 and r.text.strip().startswith("{"):
-                data = r.json()
-                user = data.get("user") if isinstance(data.get("user"), dict) else {}
-                pic_url = (user.get("profile_pic_url") or "").strip()
-                has_anon = user.get("has_anonymous_profile_picture")
-                if has_anon is True or IG._is_default_avatar(pic_url):
-                    return "", False
-                if pic_url:
-                    return pic_url, True
-        except Exception:
-            pass
-        return "", False
+
+    @staticmethod
+    def _mobile_headers(sessionid: str, full_cookie: str) -> dict:
+        csrf_token = IG.extract_csrf(full_cookie)
+        return {
+            "User-Agent": IG_ANDROID_UA,
+            "Accept": "*/*",
+            "Accept-Language": "en-US,en;q=0.9",
+            "authorization": IG.to_bearer(sessionid),
+            "X-CSRFToken": csrf_token,
+            "X-IG-App-ID": "936619743392459",
+            "Cookie": full_cookie,
+        }
+
+    @staticmethod
+    def _enrich_user_profile(sessionid: str, full_cookie: str, current_username: str = "") -> dict:
+        """
+        Fetches username, full_name, and profile_pic_url across multiple Instagram endpoints
+        so profile photo and username are reliably resolved even when web_form_data omits them.
+        """
+        uid = IG.extract_uid(sessionid)
+        web_headers = IG._web_headers(sessionid, full_cookie)
+        mobile_headers = IG._mobile_headers(sessionid, full_cookie)
+
+        found_username = current_username
+        found_full_name = ""
+        found_pic = ""
+        explicit_no_photo = False
+
+        # 1. Try web and mobile current_user endpoints
+        current_user_targets = [
+            ("https://www.instagram.com/api/v1/accounts/current_user/?edit=true", web_headers),
+            ("https://i.instagram.com/api/v1/accounts/current_user/?edit=true", mobile_headers),
+        ]
+        for url, hdrs in current_user_targets:
+            try:
+                r = requests.get(url, headers=hdrs, timeout=10)
+                if r.status_code == 200 and r.text.strip().startswith("{"):
+                    data = r.json()
+                    user = data.get("user") if isinstance(data.get("user"), dict) else {}
+                    if not found_username:
+                        found_username = (user.get("username") or "").strip()
+                    if not found_full_name:
+                        found_full_name = (user.get("full_name") or "").strip()
+                    has_anon = user.get("has_anonymous_profile_picture")
+                    pic_candidate = (
+                        user.get("profile_pic_url_hd")
+                        or user.get("profile_pic_url")
+                        or ""
+                    ).strip()
+                    if has_anon is True or IG._is_default_avatar(pic_candidate):
+                        if has_anon is True:
+                            explicit_no_photo = True
+                    elif pic_candidate:
+                        found_pic = pic_candidate
+                        explicit_no_photo = False
+                        break
+            except Exception:
+                continue
+
+        # 2. Try users/{uid}/info/ endpoint (mobile + web) if photo or username is still missing
+        if (not found_pic and not explicit_no_photo) or not found_username:
+            info_targets = [
+                (f"https://i.instagram.com/api/v1/users/{uid}/info/", mobile_headers),
+                (f"https://www.instagram.com/api/v1/users/{uid}/info/", web_headers),
+            ]
+            for url, hdrs in info_targets:
+                try:
+                    r = requests.get(url, headers=hdrs, timeout=10)
+                    if r.status_code == 200 and r.text.strip().startswith("{"):
+                        data = r.json()
+                        user = data.get("user") if isinstance(data.get("user"), dict) else {}
+                        if not found_username:
+                            found_username = (user.get("username") or "").strip()
+                        if not found_full_name:
+                            found_full_name = (user.get("full_name") or "").strip()
+                        has_anon = user.get("has_anonymous_profile_picture")
+                        hd_info = user.get("hd_profile_pic_url_info")
+                        hd_url = hd_info.get("url", "") if isinstance(hd_info, dict) else ""
+                        pic_candidate = (
+                            hd_url
+                            or user.get("profile_pic_url")
+                            or ""
+                        ).strip()
+                        if has_anon is True or IG._is_default_avatar(pic_candidate):
+                            if has_anon is True:
+                                explicit_no_photo = True
+                        elif pic_candidate:
+                            found_pic = pic_candidate
+                            explicit_no_photo = False
+                            break
+                except Exception:
+                    continue
+
+        # 3. Try web_profile_info/?username=... as final fallback for avatar
+        if not found_pic and not explicit_no_photo and found_username:
+            try:
+                r = requests.get(
+                    f"https://www.instagram.com/api/v1/users/web_profile_info/?username={found_username}",
+                    headers=web_headers,
+                    timeout=10,
+                )
+                if r.status_code == 200 and r.text.strip().startswith("{"):
+                    data = r.json()
+                    user = (data.get("data") or {}).get("user") or {}
+                    pic_candidate = (
+                        user.get("profile_pic_url_hd")
+                        or user.get("profile_pic_url")
+                        or ""
+                    ).strip()
+                    if pic_candidate and not IG._is_default_avatar(pic_candidate):
+                        found_pic = pic_candidate
+            except Exception:
+                pass
+
+        return {
+            "username": found_username,
+            "full_name": found_full_name,
+            "profile_pic_url": found_pic if (found_pic and not explicit_no_photo) else "",
+            "has_profile_photo": bool(found_pic and not explicit_no_photo),
+        }
 
     @staticmethod
     def get_info(sessionid: str, full_cookie: str) -> dict:
-        bearer = IG.to_bearer(sessionid)
-        headers = {
-            "User-Agent": "Mozilla/5.0",
-            "Accept": "*/*",
-            "authorization": bearer,
-            "x-ig-app-id": "936619743392459",
-            "Origin": "https://www.instagram.com",
-            "Cookie": full_cookie,
-        }
+        headers = IG._web_headers(sessionid, full_cookie)
         try:
             r = requests.get(
                 "https://www.instagram.com/api/v1/accounts/edit/web_form_data/",
@@ -103,21 +218,32 @@ class IG:
             data = r.json()
             if not data.get("form_data"):
                 return {"status": False, "error_code": "EXPIRED_COOKIE", "message": "Cookie Invalid or Expired"}
+
             u = data.get("form_data", {})
+            first_name = (u.get("first_name") or "").strip()
+            username = (u.get("username") or "").strip()
             form_pic = (u.get("profile_pic_url") or "").strip()
-            pic_url, has_photo = IG._fetch_profile_photo(sessionid, full_cookie)
+
+            enriched = IG._enrich_user_profile(sessionid, full_cookie, username)
+            if not username:
+                username = enriched["username"]
+            if not first_name:
+                first_name = enriched["full_name"]
+
+            pic_url = enriched["profile_pic_url"]
+            has_photo = enriched["has_profile_photo"]
             if not pic_url and form_pic and not IG._is_default_avatar(form_pic):
                 pic_url = form_pic
                 has_photo = True
 
             return {
                 "status": True,
-                "first_name": u.get("first_name", "") or "",
-                "username": u.get("username", "") or "",
-                "email": u.get("email", "") or "",
-                "phone_number": u.get("phone_number", "") or "",
-                "biography": u.get("biography", "") or "",
-                "external_url": u.get("external_url", "") or "",
+                "first_name": first_name,
+                "username": username,
+                "email": (u.get("email") or "").strip(),
+                "phone_number": (u.get("phone_number") or "").strip(),
+                "biography": u.get("biography") or "",
+                "external_url": u.get("external_url") or "",
                 "profile_pic_url": pic_url if has_photo else "",
                 "has_profile_photo": bool(has_photo and pic_url),
             }
@@ -131,9 +257,8 @@ class IG:
     @staticmethod
     def change_profile(sessionid: str, info: dict, new_username: str, new_first_name: str, full_cookie: str) -> dict:
         bearer = IG.to_bearer(sessionid)
-        uid = sessionid.replace("%3A", ":").split(":")[0]
-        csrf_match = re.search(r"csrftoken=([^;\s]+)", full_cookie)
-        csrf_token = csrf_match.group(1) if csrf_match else "missing"
+        uid = IG.extract_uid(sessionid)
+        csrf_token = IG.extract_csrf(full_cookie)
         payload = {
             "_csrftoken": csrf_token,
             "_uid": uid,
@@ -148,12 +273,14 @@ class IG:
             "chaining_enabled": "on",
         }
         headers = {
-            "User-Agent": "Mozilla/5.0",
+            "User-Agent": WEB_UA,
             "X-CSRFToken": csrf_token,
             "X-IG-App-ID": "936619743392459",
+            "X-Requested-With": "XMLHttpRequest",
             "authorization": bearer,
             "Content-Type": "application/x-www-form-urlencoded",
             "Origin": "https://www.instagram.com",
+            "Referer": "https://www.instagram.com/accounts/edit/",
             "Cookie": full_cookie,
         }
         try:
@@ -192,40 +319,53 @@ class IG:
 
     @staticmethod
     def remove_profile_picture(sessionid: str, full_cookie: str) -> dict:
-        bearer = IG.to_bearer(sessionid)
-        uid = sessionid.replace("%3A", ":").split(":")[0]
-        csrf_match = re.search(r"csrftoken=([^;\s]+)", full_cookie)
-        csrf_token = csrf_match.group(1) if csrf_match else "missing"
-        headers = {
-            "User-Agent": "Mozilla/5.0",
+        uid = IG.extract_uid(sessionid)
+        csrf_token = IG.extract_csrf(full_cookie)
+        web_headers = {
+            "User-Agent": WEB_UA,
+            "Accept": "*/*",
+            "Accept-Language": "en-US,en;q=0.9",
             "X-CSRFToken": csrf_token,
+            "X-Instagram-AJAX": "1",
             "X-IG-App-ID": "936619743392459",
-            "authorization": bearer,
+            "X-Requested-With": "XMLHttpRequest",
+            "authorization": IG.to_bearer(sessionid),
             "Content-Type": "application/x-www-form-urlencoded",
             "Origin": "https://www.instagram.com",
+            "Referer": "https://www.instagram.com/accounts/edit/",
             "Cookie": full_cookie,
         }
+        mobile_headers = IG._mobile_headers(sessionid, full_cookie)
+        mobile_headers["Content-Type"] = "application/x-www-form-urlencoded"
+
         payload = {
             "_csrftoken": csrf_token,
             "_uid": uid,
             "_uuid": "6f8e51dd-6663-4d93-a5a2-9d9e23126837",
         }
-        endpoints = [
-            "https://www.instagram.com/api/v1/web/accounts/remove_profile_picture/",
-            "https://www.instagram.com/api/v1/accounts/remove_profile_picture/",
+        attempts = [
+            ("https://www.instagram.com/accounts/remove_profile_picture/", web_headers, {}),
+            ("https://www.instagram.com/api/v1/web/accounts/remove_profile_picture/", web_headers, payload),
+            ("https://i.instagram.com/api/v1/accounts/remove_profile_picture/", mobile_headers, payload),
         ]
         last_error = "Failed to remove profile photo"
-        for url in endpoints:
+        for url, hdrs, data_body in attempts:
             try:
-                r = requests.post(url, data=payload, headers=headers, timeout=15)
+                r = requests.post(url, data=data_body, headers=hdrs, timeout=15)
                 if r.status_code in (401, 403):
                     return {"status": False, "error_code": "EXPIRED_COOKIE", "message": "Cookie Invalid or Expired"}
                 if r.status_code == 404:
                     continue
                 if not r.text.strip().startswith("{"):
-                    return {"status": False, "error_code": "EXPIRED_COOKIE", "message": "Cookie Invalid or Expired"}
+                    continue
                 res = r.json()
-                if res.get("status") == "ok" or res.get("user") or res.get("has_anonymous_profile_picture") is True:
+                user_obj = res.get("user") if isinstance(res.get("user"), dict) else {}
+                if (
+                    res.get("status") == "ok"
+                    or res.get("has_anonymous_profile_picture") is True
+                    or user_obj.get("has_anonymous_profile_picture") is True
+                    or bool(user_obj)
+                ):
                     return {"status": True, "message": "Profile photo removed"}
                 msg = str(res.get("message", "Failed to remove profile photo"))
                 if "login_required" in msg.lower() or "checkpoint" in msg.lower():

@@ -18,7 +18,7 @@
     <string name="current_first_name_label">First Name</string>
     <string name="current_username_label">Username</string>
     <string name="not_loaded_placeholder">Not loaded yet</string>
-    <string name="remove_photo_button">Remove Photo</string>
+    <string name="remove_photo_button">Delete Photo</string>
     <string name="photo_removed_badge">Photo Removed</string>
     <string name="no_photo_label">No Photo</string>
 
